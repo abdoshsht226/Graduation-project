@@ -1,0 +1,20 @@
+# Weekend deliverable: rest + grip (left/right click by duration) + scroll-mode gesture.
+# CANDIDATES: confirm with `python -m scripts.select_gestures` once real data loads.
+# Copy the loader keys from mendeley_4ch.yaml (reader, file_glob, regexes, fs, skiprows...).
+name: mendeley
+root: data/raw/mendeley_ckwc76xr2z
+fs: null
+n_channels: 4
+channels: [0, 1, 2, 3]
+window_ms: 200
+hop_ms: 50
+rest_label: 0
+bandpass: {low: 20, high: 450}
+reader: csv
+file_glob: "**/*.csv"
+subject_regex: "(S\\d+)"        # PLACEHOLDER
+gesture_regex: "(rest|grip|finger_abduction)"   # PLACEHOLDER
+gesture_map: {rest: 0, grip: 1, finger_abduction: 2}   # only these are loaded
+classes: {rest: 0, grip: 1, finger_abduction: 2}       # id -> name used by the action engine
+output: results/action_model.joblib
+engine: {long_press_ms: 500, release_ms: 100, scroll_gain: 1.0}

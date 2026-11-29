@@ -1,0 +1,10 @@
+name: synthetic          # fake data for testing the pipeline, not a result
+seed: 0
+fs: 200
+n_channels: 8
+n_subjects: 12
+n_gestures: 4            # includes rest = 0
+reps: 5
+window_ms: 200
+hop_ms: 100
+select: null             # e.g. {n_pick: 4}

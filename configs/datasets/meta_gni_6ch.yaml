@@ -1,0 +1,10 @@
+name: meta_gni
+root: data/raw/meta_gni
+fs: 2000                 # verify
+n_channels_total: 16     # verify
+select: {mode: evenly_spaced, n_pick: 6}   # check the electrode layout before choosing channels
+resample_to: 1000        # simulate cheaper hardware; verify what your band will really sample
+window_ms: 200
+hop_ms: 100
+rest_label: 0
+gesture_map: {}

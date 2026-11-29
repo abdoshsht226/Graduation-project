@@ -1,0 +1,10 @@
+name: epn612
+root: data/raw/emg_epn_612
+fs: 200                  # verify in the files (Myo armband)
+n_channels: 8            # verify
+window_ms: 200
+hop_ms: 100
+rest_label: 0            # 'relax'
+# TODO: map wave-in, wave-out, pinch, open, fist, relax to ids
+gesture_map: {}
+# the dataset has fixed train/test user groups (306 each): use them for a first check

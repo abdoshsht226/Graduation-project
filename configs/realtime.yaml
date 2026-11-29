@@ -1,0 +1,11 @@
+# Starting values to tune, not decided numbers.
+fast_path:
+  window_ms: 100
+  hop_ms: 25
+  confidence_threshold: 0.80
+  debounce_windows: 2
+slow_path:
+  window_ms: 300
+  hop_ms: 50
+  confidence_threshold: 0.70
+  debounce_windows: 3

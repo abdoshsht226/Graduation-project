@@ -1,0 +1,31 @@
+name: mendeley
+root: data/raw/mendeley_ckwc76xr2z
+fs: null                       # TODO: read it from the dataset page/files
+n_channels: 4
+channels: [0, 1, 2, 3]
+window_ms: 200
+hop_ms: 100
+rest_label: 0
+bandpass: {low: 20, high: 450}  # high is clipped below Nyquist automatically; remove if signals are pre-filtered
+
+# --- loader layout: TODO fill in after running scripts/inspect_mendeley.py ---
+reader: csv
+file_glob: "**/*.csv"
+subject_regex: "(S\\d+)"        # PLACEHOLDER
+gesture_regex: "(rest|grip)"     # PLACEHOLDER
+# skiprows: 1
+# usecols: [1, 2, 3, 4]
+# mat_key: data
+
+# raw gesture key (lowercase, as found by gesture_regex) -> id. PLACEHOLDER keys: use the real ones.
+gesture_map:
+  rest: 0
+  grip: 1
+  finger_abduction: 2
+  finger_adduction: 3
+  wrist_extension: 4
+  wrist_flexion: 5
+  ulnar_deviation: 6
+  radial_deviation: 7
+  supination: 8
+  pronation: 9

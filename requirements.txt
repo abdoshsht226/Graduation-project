@@ -1,0 +1,10 @@
+numpy
+scipy
+scikit-learn
+pyyaml
+pandas
+matplotlib
+pytest
+# later stages:
+# torch            # 1D-CNN, personalization
+# tensorflow       # TFLite export for the microcontroller (tinyml/)

@@ -1,0 +1,9 @@
+# gesture name -> behaviour. This is what the app lets the user edit.
+#   short: action when the gesture is released quickly   (tap)
+#   long:  action when the gesture is held past long_press_ms
+#   hold:  action repeated while the gesture is held (scroll uses the wrist motion)
+grip:
+  short: left_click
+  long: right_click
+finger_abduction:      # spreading the fingers = scroll mode; wrist up/down then scrolls
+  hold: scroll

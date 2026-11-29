@@ -1,0 +1,24 @@
+"""config -> (X windows, y, groups). Channel count / sampling rate come from the config."""
+from dataclasses import replace
+from src.datasets import get_dataset
+from src.preprocessing.channel_select import evenly_spaced_channels
+from src.preprocessing.filters import bandpass, resample
+from src.preprocessing.windowing import build_windowed_dataset
+
+
+def prepare_recording(rec, cfg):
+    sig, fs = rec.signal, rec.fs
+    if cfg.get("channels"):
+        sig = sig[:, cfg["channels"]]
+    elif cfg.get("select"):
+        sig = sig[:, evenly_spaced_channels(sig.shape[1], cfg["select"]["n_pick"])]
+    if cfg.get("resample_to") and cfg["resample_to"] != fs:
+        sig, fs = resample(sig, int(fs), int(cfg["resample_to"])), cfg["resample_to"]
+    if cfg.get("bandpass"):
+        sig = bandpass(sig, fs, **cfg["bandpass"])
+    return replace(rec, signal=sig, fs=fs)
+
+
+def build_xy(cfg):
+    recs = [prepare_recording(r, cfg) for r in get_dataset(cfg).load()]
+    return build_windowed_dataset(recs, cfg["window_ms"], cfg["hop_ms"])

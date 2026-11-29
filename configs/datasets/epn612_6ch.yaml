@@ -1,0 +1,9 @@
+name: epn612
+root: data/raw/emg_epn_612
+fs: 200
+n_channels: 8
+select: {mode: evenly_spaced, n_pick: 6}   # channels assumed to form a ring: verify layout
+window_ms: 200
+hop_ms: 100
+rest_label: 0
+gesture_map: {}

@@ -1,0 +1,11 @@
+data/raw/*
+data/processed/*
+data/own_recordings/*
+results/*
+!**/.gitkeep
+__pycache__/
+.pytest_cache/
+*.pyc
+.ipynb_checkpoints/
+venv/
+.venv/
