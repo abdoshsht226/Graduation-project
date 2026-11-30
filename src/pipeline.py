@@ -3,8 +3,13 @@ from dataclasses import replace
 import numpy as np
 from src.datasets import get_dataset
 from src.preprocessing.channel_select import evenly_spaced_channels
-from src.preprocessing.filters import bandpass, resample
+from src.preprocessing.filters import bandpass, notch, resample
 from src.preprocessing.windowing import build_windowed_dataset
+
+
+def model_fs(cfg):
+    """Sampling rate the model works at: `resample_to` if set (e.g. the band's rate), else `fs`."""
+    return int(cfg.get("resample_to") or cfg["fs"])
 
 
 def prepare_recording(rec, cfg):
@@ -17,6 +22,8 @@ def prepare_recording(rec, cfg):
         sig, fs = resample(sig, int(fs), int(cfg["resample_to"])), cfg["resample_to"]
     if cfg.get("bandpass"):
         sig = bandpass(sig, fs, **cfg["bandpass"])
+    if cfg.get("notch_hz"):                     # mains hum (50 Hz in most countries); dry sensors pick up more
+        sig = notch(sig, fs, cfg["notch_hz"])
     return replace(rec, signal=sig, fs=fs)
 
 

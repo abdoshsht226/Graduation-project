@@ -55,6 +55,87 @@ so those two gestures cannot be used together.
 | 2 | 15.7 / min | 0.91 / 0.97 | 0.71 / 0.39 |
 | 3 | 8.9 / min | 0.89 / 0.96 | 0.43 / 0.21 |
 
+**rest + grip + abduction + adduction (the three-action plan: left click, right click, scroll)**
+
+| n | Wrong events at rest | Quick ~0.5 s gesture caught (grip / abd / add) | Other-gesture events per hold (grip / abd / add) |
+|---|---|---|---|
+| 1 | 29.1 / min | 0.86 / 0.73 / 0.83 | 1.52 / 2.52 / 2.69 |
+| 2 | 17.4 / min | 0.82 / 0.66 / 0.72 | 0.84 / 1.76 / 1.48 |
+| 3 | 9.4 / min | 0.78 / 0.60 / 0.59 | 0.56 / 1.23 / 0.79 |
+
+Lowering `rest_weight` does not help this set: it adds false events (15-26 per minute at n = 3) and barely
+changes detection, because the main error is abduction vs adduction, not gesture vs rest. Use
+`rest_weight: 1.0` and `n = 3`. Expect grip to work well, and spread / together fingers to be swapped
+fairly often (31% of abduction windows read as adduction).
+
+## Short gesture calibration for a new user
+
+`python -m scripts.gesture_calibration_eval --config configs/actions_mendeley.yaml`. For each held-out person,
+repetition 0 (relaxed hand plus one 4 s hold of each gesture, about 16 s in total) trains a small personal
+model, mixed with the main model (`weight`). Tested on repetitions 1-4 of the same person; the main model
+never saw that person. Three-action set, n = 3:
+
+| weight | Accuracy | False events / min at rest | Quick gesture caught (grip / abd / add) | Other-gesture events per hold (grip / abd / add) |
+|---|---|---|---|---|
+| 0 (main model only) | 0.743 | 9.4 | 0.78 / 0.60 / 0.59 | 0.56 / 1.23 / 0.79 |
+| 0.3 | 0.806 | 6.2 | 0.86 / 0.69 / 0.65 | 0.27 / 1.00 / 0.72 |
+| **0.5 (default)** | **0.832** | **4.6** | **0.91 / 0.74 / 0.64** | **0.17 / 0.97 / 0.78** |
+| 0.7 | 0.827 | 4.9 | 0.91 / 0.76 / 0.60 | 0.18 / 0.89 / 0.80 |
+| 1 (personal model only) | 0.809 | 5.7 | 0.90 / 0.75 / 0.54 | 0.22 / 0.91 / 1.02 |
+
+About 16 s of calibration halves the false events and makes grip reliable (91% of quick squeezes).
+Abduction vs adduction confusion remains the main weakness. Mixing both models is better than either alone.
+The app should offer this step (`GesturePredictor.calibrate_gestures`); it is also the main way to adapt to
+the band (see `docs/band_matching.md`).
+
+The 50 Hz hum filter (`notch_hz: 50`, added for the dry sensors) barely changes the lab results: accuracy
+0.742 instead of 0.743, false events at n = 3 10.3 instead of 9.4 per minute.
+
+## Extra rest data and the sensitivity setting
+
+Adding many more relaxed-arm segments (`extra_rest: true`, `class_weight: balanced_subsample`) made the
+models much more conservative. Overall accuracy rose to 0.95 (click only) and 0.92 (grip + abduction), but
+that number is inflated: rest windows are about 85-90% of the test windows. Per gesture:
+
+| Set | Rest recall | Grip recall | Abduction recall |
+|---|---|---|---|
+| rest + grip, extra rest | 0.990 | 0.329 | - |
+| rest + grip + abduction, extra rest | 0.982 | 0.321 | 0.523 |
+
+`rest_weight` (a sensitivity setting, see `src/models/rest_rejection.py`) scales the rest probability:
+below 1 the model fires gestures more readily. `n` = windows in a row before a gesture fires (hop 100 ms).
+"Quick squeeze caught" = chance that a ~0.5 s squeeze fires the right gesture; it is a fairer number than
+"fired at least once during a 4 s hold", which gives about 40 chances. "Normal rest" = the rest segments of
+the protocol; "long rest" = the extra breaks and pauses, where false events are much more frequent.
+
+Click only (rest + grip), extra rest:
+
+| rest_weight | n | False events / min (all rest) | normal rest | Quick squeeze caught | 4 s hold fired |
+|---|---|---|---|---|---|
+| 1.0 | 2 | 1.2 | 0.0 | 0.35 | 0.61 |
+| 1.0 | 3 | 0.7 | 0.0 | 0.26 | 0.51 |
+| 0.5 | 3 | 1.1 | 0.2 | 0.42 | 0.69 |
+| 0.3 | 3 | 1.7 | 0.6 | 0.54 | 0.80 |
+| 0.2 | 3 | 2.3 | 0.4 | 0.62 | 0.83 |
+| 0.1 | 3 | 4.2 | 0.9 | 0.76 | 0.90 |
+
+Grip + abduction, extra rest (quick squeeze caught: grip / abduction):
+
+| rest_weight | n | False events / min (all rest) | normal rest | Quick squeeze caught | Other-gesture events per hold |
+|---|---|---|---|---|---|
+| 1.0 | 3 | 1.1 | 0.2 | 0.26 / 0.49 | 0.07 / 0.04 |
+| 0.5 | 3 | 2.1 | 0.3 | 0.40 / 0.58 | 0.10 / 0.11 |
+| 0.3 | 3 | 3.3 | 0.6 | 0.53 / 0.67 | 0.12 / 0.12 |
+| 0.2 | 3 | 4.6 | 0.8 | 0.61 / 0.71 | 0.16 / 0.16 |
+
+Reading: no setting gives both few false events and reliable quick clicks across people. With n = 3,
+click only at rest_weight 0.3 catches about half of quick squeezes for under 2 false clicks per minute;
+with two gestures the same setting costs about twice as many false events. For the same number of false
+events, `n = 3` with a lower rest_weight catches more quick squeezes than `n = 2` (e.g. 0.3/n=3: 1.7 per min,
+0.54 caught, against 0.5/n=2: 1.8 per min, 0.50 caught), at the cost of about 0.1 s more delay. The chosen value goes
+in `configs/realtime.yaml` (`rest_weight`), which the live classifier now uses with the same rule.
+Full output: `python -m src.training.train_actions --config configs/click_only_xrest_mendeley.yaml`.
+
 ## All ten gestures (ranking)
 
 Best variant: richer features + rest calibration + Random Forest, accuracy 0.636 (the original setup,

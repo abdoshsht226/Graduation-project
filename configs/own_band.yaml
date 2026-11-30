@@ -1,0 +1,21 @@
+# Personal model from recordings made with the TAVE band (format: docs/recording_protocol.md).
+#   python -m src.training.train_actions --config configs/own_band.yaml
+# Then the app uses it with src/serving/gesture_predictor.py (same fs and channels as recorded).
+name: own
+root: data/own_recordings          # put the subject-<ID>_session-<N>.csv files here
+fs: 1000                           # TODO: the band's real samples per second (the loader checks it against t_ms)
+n_channels: 4
+session_bandpass: {low: 20, high: 450}   # high is lowered automatically below fs/2 if needed
+trim_ms: 300                       # cut from both ends of every prompt: reaction time and early release
+min_segment_ms: 500
+window_ms: 200
+hop_ms: 100
+rest_label: 0
+gesture_map: {rest: 0, grip: 1, abduction: 2, adduction: 3}   # ids written by the app in gesture_id
+classes: {rest: 0, grip: 1, abduction: 2, adduction: 3}
+features: v2
+normalize: rest                    # the first 5 s rest of the session is the calibration
+model: rf
+class_weight: balanced_subsample
+# evaluation: repetitions          # automatic: 'repetitions' for one person, 'people' for several
+output: results/own_band_model.joblib

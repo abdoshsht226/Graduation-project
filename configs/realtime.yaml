@@ -4,8 +4,10 @@ fast_path:
   hop_ms: 25
   confidence_threshold: 0.80
   debounce_windows: 2
+  rest_weight: 1.0        # < 1 favours gestures (more detections, more false events); see train_actions output
 slow_path:
   window_ms: 300
   hop_ms: 50
   confidence_threshold: 0.70
   debounce_windows: 3
+  rest_weight: 1.0

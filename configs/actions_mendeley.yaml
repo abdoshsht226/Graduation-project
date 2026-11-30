@@ -10,6 +10,8 @@ fs: 2000
 n_channels: 4
 channels: [0, 1, 2, 3]
 session_bandpass: {low: 20, high: 450}
+notch_hz: 50          # mains hum filter, applied the same way live (dry sensors pick up more hum)
+# resample_to: 1000   # set to the TAVE band's samples per second, then retrain (see docs/band_matching.md)
 segment_start_s: 1.0
 segment_end_s: 5.0
 window_ms: 200

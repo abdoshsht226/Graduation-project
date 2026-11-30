@@ -7,14 +7,12 @@ from EMG and turns them into actions: **left click, right click and scroll**.
 
 ## Status (read this first)
 
-- The whole pipeline is implemented and **tested on synthetic (fake) data only**.
-- **No real-data results yet.** Any accuracy printed on the synthetic dataset (for example 100%)
-  means nothing; the fake gestures are deliberately easy to separate.
-- The Mendeley loader matches the real file layout and timings (checked against the dataset's own
-  segmentation script), but it has been tested on a fake copy of that layout only; the first run on
-  the real files is still to be done.
-- Loaders for EMG-EPN-612 and the Meta dataset, personalization, TinyML, the CNN and the
-  stretch items are stubs with a TODO note.
+- The pipeline runs on the real Mendeley data (4 channels, 40 people); results and limits are in
+  `docs/results_mendeley.md`.
+- Live gesture prediction (`src/serving/gesture_predictor.py`) works on played-back real recordings.
+- Training a personal model from TAVE band recordings is ready (`configs/own_band.yaml`) but has only been
+  tested on generated recordings: no band data yet, and the band's sampling rate is still a TODO.
+- Loaders for EMG-EPN-612 and the Meta dataset, TinyML, the CNN and the stretch items are stubs with a TODO note.
 - Values marked `TODO` or `verify` in `configs/` were not confirmed against the real files.
 
 ## What it does
@@ -52,7 +50,7 @@ python -m src.training.train --config configs/datasets/synthetic.yaml   # end-to
 ```
 
 Run commands from the repository root: the tests and configs use relative paths.
-Expected: all 23 tests pass.
+Expected: all 31 tests pass.
 
 ## Using real data (Mendeley, 4 channels)
 
@@ -80,6 +78,45 @@ timings of the authors' own segmentation script (`EMG_gesture_segmentation.m`).
 Notes: the loader uses the `filtered` .mat files (fast; .csv works too, set `format: csv`) and
 keeps seconds 1-5 of each 6 s gesture to skip onset and release. The whole session is
 band-passed once (20-450 Hz) because the filtered data still contains a DC offset on one channel.
+
+## Live gesture prediction (what the app calls)
+
+The model only predicts WHICH gesture is active; the app maps gestures to actions (the user chooses).
+`src/serving/gesture_predictor.py` loads a saved model, takes a few seconds of the user's relaxed hand
+(calibration), then turns raw EMG chunks into events such as
+`{"gesture_id": 1, "gesture": "grip", "confidence": 0.76, "timestamp_ms": 3800}`, sent each time the active
+gesture changes (back to rest = id 0). Try it by playing back a real recording:
+
+```
+python -m scripts.demo_predict --person 3
+```
+
+Optional, recommended: `calibrate_gestures(...)` with 2-3 short holds of each gesture (about 30 s). On the
+Mendeley data it raised accuracy for new people from 0.74 to 0.83 and halved false events
+(`--gesture-calibration` in the demo, numbers in `docs/results_mendeley.md`).
+
+Calibration can be saved per user (`save_calibration` / `load_calibration`, a file of about 0.3 MB), so the
+gesture step is needed only the first time. Each time the band is put on, the app loads the user's file and
+still asks for the quick relaxed-hand step (`calibrate`), because the band sits a little differently every
+time. A saved calibration is refused if the main model has changed (the user then calibrates again).
+
+The stream must match the model: same sampling rate (2000 Hz for the Mendeley model; retrain with
+`resample_to` for another rate), same number and order of channels. See `docs/band_matching.md` for what
+can and cannot be matched between the band's dry sensors and the training data. A model trained on Mendeley will not transfer to the TAVE band; for the band, record
+the user with the band (docs/recording_protocol.md) and train on that.
+
+## Training on the TAVE band (personal model)
+
+A model trained on lab data will not transfer to the band, so for the band, record the user and train on
+that:
+1. Record with the app following `docs/recording_protocol.md`: one CSV per session,
+   `data/own_recordings/subject-<ID>_session-<N>.csv`, columns `t_ms, ch0..ch3, gesture_id`.
+2. Set `fs` (the band's samples per second) in `configs/own_band.yaml`; the loader checks it against `t_ms`.
+3. `python -m src.training.train_actions --config configs/own_band.yaml`
+   With one person it tests on repetitions not used for training (a personal model); with several people
+   it tests on people not seen in training. The model is saved to `results/own_band_model.joblib`.
+4. The app loads that file with `GesturePredictor.from_file(...)`, calibrates with 3-5 s of relaxed hand and
+   streams the band's samples (same channel order as recorded).
 
 ## Adding another dataset (EMG-EPN-612, Meta, your own band)
 
@@ -109,12 +146,12 @@ Graduation-project/
     training/          person-wise splits, baseline, weekend model
     evaluation/        metrics, confusion, false activations, channel ablation, gesture selection
     realtime/          stream replay, debounce, fast and slow streaming classifiers
-    serving/           Prediction schema, inference wrapper, action engine
+    serving/           gesture_predictor.py (what the app calls), schema, action engine
     personalization/   [PICK 1] stub
     tinyml/            [PICK 1] stub
     stretch/           [STRETCH] stubs
   notebooks/     placeholders for exploration
-  tests/         23 tests
+  tests/         31 tests
 ```
 
 Tags used in the code: `[CORE]` must be built, `[PICK 1]` choose one of personalization or

@@ -1,5 +1,5 @@
-"""What the desktop/web apps call. TODO: load a trained model from results/ and expose it
-(simple function call first; HTTP/WebSocket only if the apps need it)."""
+"""Combines a fast and a slow StreamingClassifier. For a single saved model, the app should use
+src/serving/gesture_predictor.py (loads the model, calibration, filtering, gesture-change events)."""
 from src.realtime.fast_path import StreamingClassifier
 
 

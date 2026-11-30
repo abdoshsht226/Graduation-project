@@ -4,8 +4,8 @@ import numpy as np
 from src.features.emg_features import extract_features
 from src.features.emg_features_v2 import extract_features_v2, normalize_by_rest
 from src.models.classical import make_hgb, make_lda, make_random_forest
-from src.pipeline import build_xy_meta
-from src.training.splits import leave_subjects_out_splits
+from src.pipeline import build_xy_meta, model_fs
+from src.training.splits import leave_reps_out_splits, leave_subjects_out_splits
 
 MODELS = {"rf": make_random_forest, "lda": make_lda, "hgb": make_hgb}
 
@@ -13,7 +13,7 @@ MODELS = {"rf": make_random_forest, "lda": make_lda, "hgb": make_hgb}
 def feature_function(cfg):
     """Window array (n, win, ch) -> features, as chosen in the config (`features`: v1 or v2)."""
     if cfg.get("features", "v1") == "v2":
-        return lambda X: extract_features_v2(X, cfg["fs"])
+        return lambda X: extract_features_v2(X, model_fs(cfg))
     return extract_features
 
 
@@ -53,12 +53,23 @@ def model_factory(cfg):
     return MODELS[name]
 
 
-def evaluate_holdout_proba(F, y, groups, reps, factory, n_splits=5):
+def evaluation_mode(cfg, groups):
+    """'people' = test on people not seen in training (needs 2+ people); 'repetitions' = same person(s),
+    test on repetitions not seen in training (for a personal model). Config key `evaluation`, else
+    automatic: 'repetitions' when there is only one person."""
+    return cfg.get("evaluation") or ("people" if len(np.unique(groups)) > 1 else "repetitions")
+
+
+def evaluate_holdout_proba(F, y, groups, reps, factory, n_splits=5, mode="people"):
     """Like evaluate_holdout_full but returns class probabilities, so a confidence threshold can be tested.
     Returns y_true, probabilities (n, classes), classes, groups, reps."""
     yt, P, gt, rt, classes = [], [], [], [], None
-    for tr, te in leave_subjects_out_splits(groups, n_splits):
+    splits = (leave_subjects_out_splits(groups, n_splits) if mode == "people"
+              else leave_reps_out_splits(groups, reps, n_splits))
+    for tr, te in splits:
         te = te[reps[te] >= 1]
+        if not len(te):
+            continue
         model = factory().fit(F[tr], y[tr])
         if classes is None:
             classes = model.classes_
