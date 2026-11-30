@@ -1,0 +1,23 @@
+# Same as click_only_mendeley.yaml plus extra rest data: fewer false clicks expected, more realistic false-event numbers.
+# Fallback if the three-gesture model is not reliable enough: only rest + grip (one instant click).
+name: mendeley
+root: data/raw/ckwc76xr2z-2
+variant: filtered
+format: mat
+fs: 2000
+n_channels: 4
+channels: [0, 1, 2, 3]
+session_bandpass: {low: 20, high: 450}
+segment_start_s: 1.0
+segment_end_s: 5.0
+window_ms: 200
+hop_ms: 100
+rest_label: 0
+gesture_map: {rest: 0, grip: 1}
+classes: {rest: 0, grip: 1}
+features: v2
+normalize: rest
+model: rf
+extra_rest: true             # many more relaxed-arm segments (needs about 1 GB of memory)
+class_weight: balanced_subsample   # rest would otherwise dominate the training
+output: results/click_only_xrest_model.joblib

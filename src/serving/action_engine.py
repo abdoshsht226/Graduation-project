@@ -1,10 +1,12 @@
 """Turns a stream of (time, gesture label) into actions: left click, right click, scroll.
 
 The ML model only says WHICH gesture is active. Here, behaviour comes from the editable mapping:
-  short -> fired when the gesture is released before `long_press_ms`
-  long  -> fired once when the gesture has been held for `long_press_ms`
-  hold  -> fired on every update while the gesture is held (amount = gain * imu_dy)
-Note: 'short' can only fire on release, because until then we don't know it isn't a long press.
+  press -> fired ONCE, immediately, when the gesture starts (instant actions: clicks)
+  hold  -> fired on every update while the gesture is held (amount = gain * imu_dy; scroll)
+  short -> fired when the gesture is released before `long_press_ms`   (optional, duration-based)
+  long  -> fired once when the gesture has been held for `long_press_ms` (optional, duration-based)
+Use `press` when every action must happen at the start of the gesture. 'short' can only fire on
+release, because until then we do not know it is not a long press.
 `release_ms` ignores brief dropouts of the label so one flickering window doesn't split a press.
 """
 
@@ -38,6 +40,8 @@ class ActionEngine:
                     self.cur, self._off_since = None, None
         if self.cur is None and label != self.rest and label in self.names:
             self.cur, self.t_start, self.long_fired, self._off_since = label, t_ms, False, None
+            if "press" in self._behaviour(label):
+                events.append({"action": self._behaviour(label)["press"]})
         if self.cur is not None and self._off_since is None:
             beh = self._behaviour(self.cur)
             if "long" in beh and not self.long_fired and t_ms - self.t_start >= self.long_ms:

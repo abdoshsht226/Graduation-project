@@ -1,9 +1,8 @@
-# Gesture registry. The model only outputs gesture ids; the user's gesture->action
-# mapping lives in the app/firmware, never here.
+# Gesture registry. The model only outputs gesture ids; the user's gesture->action mapping
+# lives in the app/firmware (see configs/action_map.yaml), never here.
 # EXAMPLES ONLY: replace after the confusion matrix and gesture-set selection.
 gestures:
-  - {id: 0, name: rest,           tier: none}
-  - {id: 1, name: fist_short,     tier: fast}   # click-like: low latency
-  - {id: 2, name: fist_long,      tier: fast}
-  - {id: 3, name: wrist_flexion,  tier: slow}   # can wait longer for accuracy
-  - {id: 4, name: wrist_extension, tier: slow}
+  - {id: 0, name: rest,      tier: none}
+  - {id: 1, name: grip,      tier: fast}   # left click, fires at onset
+  - {id: 2, name: abduction, tier: fast}   # right click, fires at onset
+  - {id: 3, name: adduction, tier: fast}   # scroll mode while held

@@ -28,6 +28,8 @@ if __name__ == "__main__":
     print("recall per gesture (people not seen in training):")
     for c, r in sorted(rec.items(), key=lambda kv: -kv[1]):
         print(f"  {names.get(int(c), c):20s} {r:.3f}")
-    print("most confused pairs:", [(round(v, 2), x, z) for v, x, z in most_confused_pairs(yt, yp, 5)])
+    print("most confused pairs (share of the first gesture predicted as the second):")
+    for v, x, z in most_confused_pairs(yt, yp, 8, names):
+        print(f"  {x:18s} -> {z:18s} {v:.2f}")
     print("usable gestures (recall >= %.2f):" % a.min_recall,
           [names[i] for i in select_gesture_library(rec, a.min_recall)])

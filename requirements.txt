@@ -8,3 +8,4 @@ pytest
 # later stages:
 # torch            # 1D-CNN, personalization
 # tensorflow       # TFLite export for the microcontroller (tinyml/)
+openpyxl

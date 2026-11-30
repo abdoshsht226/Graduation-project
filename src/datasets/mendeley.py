@@ -1,16 +1,25 @@
-"""4-channel sEMG, 40 subjects, 10 gestures (Mendeley Data ckwc76xr2z).
+"""Mendeley sEMG hand-gesture dataset (ckwc76xr2z): 40 people, 4 channels, 2000 Hz.
 
-The file layout was NOT verified (no access to the files when this was written), so the loader
-is driven by the config. Run `python scripts/inspect_mendeley.py <folder>` first, then set in
-configs/datasets/mendeley_4ch.yaml:
-  reader          csv | txt | npy | mat | xlsx
-  file_glob       which files to read, e.g. "**/*.csv"
-  subject_regex   regex with ONE group matching the subject id in the file path
-  gesture_regex   regex with ONE group matching the gesture key in the file path
-  gesture_map     {gesture key (lowercase) -> gesture id}; keys not listed are skipped
-  fs, n_channels, plus (if needed) skiprows / usecols / delimiter / mat_key
-Works when subject and gesture are encoded in folder or file names, one file per repetition
-(or per gesture). If they are stored INSIDE the files instead, extend `load()` for that layout.
+Layout (verified from the dataset's own files and its segmentation script):
+  <root>/sEMG-dataset/{filtered,raw}/{csv,mat}/<id>_{filtered,raw}.{csv,mat}
+Each file is ONE continuous 640 s session (1,280,000 samples x 4 channels, fs = 2000 Hz).
+A session has 5 cycles; each cycle starts at 4, 138, 272, 406, 540 s (seconds) and contains
+10 slots of 10 s, one per gesture. In each slot the gesture is held for the first 6 s,
+then the person rests (abduction and supination are held a further 4 s, see procedure.pptx).
+Gesture order: rest, extension, flexion, ulnar deviation, radial deviation, grip,
+abduction (all fingers), adduction (all fingers), supination, pronation.
+
+This loader cuts the session into one Recording per (person, repetition, gesture):
+the window [segment_start_s, segment_end_s) inside the 6 s slot. The default 1-5 s skips the
+onset (reaction time) and the release, so segments hold the steady contraction.
+.mat files are much faster to read than .csv (the .mat also stores fs).
+
+Option `extra_rest: true` adds many more relaxed-arm segments, labelled rest, with repetition
+number rep + 10 (so the calibration rest of repetition 0 stays the only calibration data):
+  - seconds 7-10 of every slot except abduction and supination (those are held 10 s), and
+  - 26 s from each 30 s break between cycles.
+It gives the rest class far more data (use `class_weight: balanced_subsample` with it) and a more
+realistic measure of false events per minute.
 """
 import glob
 import os
@@ -18,55 +27,73 @@ import re
 
 import numpy as np
 
+from src.preprocessing.filters import bandpass
 from .base import EMGDataset, Recording
 
+GESTURES = ["rest", "extension", "flexion", "ulnar_deviation", "radial_deviation",
+            "grip", "abduction", "adduction", "supination", "pronation"]
+REP_START_S = [4, 138, 272, 406, 540]
+SLOT_S = 10
 
-def _read(path, cfg):
-    ext = os.path.splitext(path)[1].lower()
-    if ext in (".csv", ".txt"):
-        return np.loadtxt(path, delimiter=cfg.get("delimiter", ","),
-                          skiprows=cfg.get("skiprows", 0), usecols=cfg.get("usecols"))
-    if ext == ".npy":
-        return np.load(path)
-    if ext == ".mat":
+
+def _read_session(path, fmt, cfg):
+    """Returns (data [samples x channels], fs)."""
+    if fmt == "mat":
         from scipy.io import loadmat
-        return np.asarray(loadmat(path)[cfg["mat_key"]])
-    if ext in (".xlsx", ".xls"):
+        m = loadmat(path)
+        fs = int(np.asarray(m["fs"]).ravel()[0]) if "fs" in m else int(cfg.get("fs", 2000))
+        return np.asarray(m["data"], dtype=np.float64), fs
+    if fmt == "csv":
         import pandas as pd
-        return pd.read_excel(path, header=cfg.get("header", 0)).to_numpy(dtype=float)
-    raise ValueError(f"Unsupported file type: {path}")
-
-
-def _orient(sig, n_ch, path):
-    sig = np.atleast_2d(sig)
-    if sig.shape[1] != n_ch and sig.shape[0] == n_ch:
-        sig = sig.T
-    if sig.shape[1] != n_ch:
-        raise ValueError(f"{path}: shape {sig.shape} does not match n_channels={n_ch}. "
-                         "Set `usecols` (e.g. to drop a time column) or fix n_channels.")
-    return sig
+        return pd.read_csv(path, header=None).to_numpy(dtype=np.float64), int(cfg.get("fs", 2000))
+    raise ValueError(f"format must be 'mat' or 'csv', got {fmt!r}")
 
 
 class MendeleyDataset(EMGDataset):
     def load(self):
         c = self.cfg
-        if not c.get("fs"):
-            raise ValueError("Set `fs` (sampling rate in Hz) in the config first.")
-        subj_re, ges_re = re.compile(c["subject_regex"]), re.compile(c["gesture_regex"])
-        gmap = {str(k).lower(): int(v) for k, v in c["gesture_map"].items()}
-        files = sorted(glob.glob(os.path.join(c["root"], c.get("file_glob", "**/*.*")), recursive=True))
+        variant, fmt = c.get("variant", "filtered"), c.get("format", "mat")
+        folder = os.path.join(c["root"], "sEMG-dataset", variant, fmt)
+        files = glob.glob(os.path.join(folder, f"*_{variant}.{fmt}"))
+        if not files:
+            raise RuntimeError(f"No '*_{variant}.{fmt}' files in {folder}. Check `root`, `variant`, `format`.")
+        files.sort(key=lambda p: int(re.match(r"(\d+)_", os.path.basename(p)).group(1)))
+        if c.get("max_subjects"):
+            files = files[: int(c["max_subjects"])]
+        gmap = {k.lower(): int(v) for k, v in c.get("gesture_map", {g: i for i, g in enumerate(GESTURES)}).items()}
+        unknown = set(gmap) - set(GESTURES)
+        if unknown:
+            raise ValueError(f"Unknown gesture keys {sorted(unknown)}; valid: {GESTURES}")
+        seg0, seg1 = float(c.get("segment_start_s", 1.0)), float(c.get("segment_end_s", 5.0))
+        if not 0 <= seg0 < seg1 <= 6:
+            raise ValueError("Need 0 <= segment_start_s < segment_end_s <= 6 (the gesture is held 6 s).")
         recs = []
         for path in files:
-            if not os.path.isfile(path):
-                continue
-            p = path.replace(os.sep, "/")
-            ms, mg = subj_re.search(p), ges_re.search(p)
-            if not (ms and mg) or mg.group(1).lower() not in gmap:
-                continue
-            sig = _orient(_read(path, c), c["n_channels"], path)
-            recs.append(Recording(sig.astype(np.float32), gmap[mg.group(1).lower()],
-                                  ms.group(1), c["fs"], {"file": path}))
+            sid = re.match(r"(\d+)_", os.path.basename(path)).group(1)
+            data, fs = _read_session(path, fmt, c)
+            if c.get("session_bandpass"):          # filter the whole session once: no edge effects per segment
+                data = bandpass(data, fs, **c["session_bandpass"])
+            for rep, rep0 in enumerate(REP_START_S):
+                for g, name in enumerate(GESTURES):
+                    if name not in gmap:
+                        continue
+                    a = int(round((rep0 + g * SLOT_S + seg0) * fs))
+                    b = int(round((rep0 + g * SLOT_S + seg1) * fs))
+                    if b > len(data):
+                        continue
+                    recs.append(Recording(data[a:b].astype(np.float32), gmap[name], sid, fs,
+                                          {"rep": rep, "gesture": name, "file": path}))
+            if c.get("extra_rest") and "rest" in gmap:
+                for rep, rep0 in enumerate(REP_START_S):
+                    spans = [(rep0 + g * SLOT_S + 7, rep0 + g * SLOT_S + 10)
+                             for g in range(10) if GESTURES[g] not in ("abduction", "supination")]
+                    if rep < len(REP_START_S) - 1:
+                        spans.append((rep0 + 100 + 2, rep0 + 100 + 28))
+                    for t0, t1 in spans:
+                        a, b = int(round(t0 * fs)), int(round(t1 * fs))
+                        if b <= len(data):
+                            recs.append(Recording(data[a:b].astype(np.float32), gmap["rest"], sid, fs,
+                                                  {"rep": rep + 10, "gesture": "rest", "extra": True, "file": path}))
         if not recs:
-            raise RuntimeError(f"No recordings matched under {c['root']}. Check file_glob, "
-                               "subject_regex, gesture_regex and gesture_map against the real file names.")
+            raise RuntimeError("No segments produced; check gesture_map and the session length.")
         return recs

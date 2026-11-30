@@ -31,3 +31,24 @@ def test_scroll_uses_imu_and_stops_at_rest():
 def test_brief_dropout_does_not_split_a_press():
     seq = [(0, 0, 0), (100, 1, 0), (150, 0, 0), (200, 1, 0), (300, 1, 0), (400, 0, 0), (600, 0, 0)]
     assert [ev["action"] for _, ev in run(seq, release_ms=100)] == ["left_click"]
+
+
+def test_press_fires_immediately_once():
+    amap = {"grip": {"press": "left_click"}}
+    e = ActionEngine(amap, {1: "grip"}, release_ms=0)
+    out = []
+    for t, label in [(0, 0), (100, 1), (150, 1), (200, 1), (250, 0)]:
+        out += [(t, ev["action"]) for ev in e.update(label, t)]
+    assert out == [(100, "left_click")]          # at the first window of the gesture, never again
+
+
+def test_switching_gestures_fires_each_press_and_scroll_uses_imu():
+    amap = {"grip": {"press": "left_click"}, "abduction": {"press": "right_click"},
+            "adduction": {"hold": "scroll"}}
+    e = ActionEngine(amap, {1: "grip", 2: "abduction", 3: "adduction"}, release_ms=0, scroll_gain=2.0)
+    out = []
+    for t, label, dy in [(0, 0, 0), (100, 1, 0), (200, 0, 0), (300, 2, 0), (400, 0, 0),
+                         (500, 3, 1.0), (600, 3, -1.0), (700, 0, 5.0)]:
+        out += e.update(label, t, dy)
+    assert [ev["action"] for ev in out] == ["left_click", "right_click", "scroll", "scroll"]
+    assert [ev["amount"] for ev in out[2:]] == [2.0, -2.0]

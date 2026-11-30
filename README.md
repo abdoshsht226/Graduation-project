@@ -10,8 +10,9 @@ from EMG and turns them into actions: **left click, right click and scroll**.
 - The whole pipeline is implemented and **tested on synthetic (fake) data only**.
 - **No real-data results yet.** Any accuracy printed on the synthetic dataset (for example 100%)
   means nothing; the fake gestures are deliberately easy to separate.
-- The Mendeley loader is config-driven, but its config (sampling rate, file format, file-name
-  patterns, gesture names) still has to be filled in after inspecting the downloaded files.
+- The Mendeley loader matches the real file layout and timings (checked against the dataset's own
+  segmentation script), but it has been tested on a fake copy of that layout only; the first run on
+  the real files is still to be done.
 - Loaders for EMG-EPN-612 and the Meta dataset, personalization, TinyML, the CNN and the
   stretch items are stubs with a TODO note.
 - Values marked `TODO` or `verify` in `configs/` were not confirmed against the real files.
@@ -19,19 +20,23 @@ from EMG and turns them into actions: **left click, right click and scroll**.
 ## What it does
 
 ```
-EMG window --> features --> classifier (rest / grip / finger_abduction) --> action engine --> events
+EMG window --> features --> classifier (rest / grip / abduction / adduction) --> action engine --> events
 ```
 
-| Action | How it is produced |
-|---|---|
-| Left click | `grip` released in under 500 ms |
-| Right click | `grip` held for 500 ms or more (fires once, while held) |
-| Scroll | `finger_abduction` held while the wrist moves up/down (the IMU gives direction and speed) |
+Every action fires at the START of its gesture (no waiting for release):
+
+| Action | Gesture (candidate) | Behaviour |
+|---|---|---|
+| Left click | `grip` | fires once, at gesture onset |
+| Right click | `abduction` (fingers spread) | fires once, at gesture onset |
+| Scroll | `adduction` (fingers together) | scroll mode while held; the IMU gives direction and speed |
 
 The model outputs only a gesture id and a confidence. What a gesture *does* comes from the
-editable mapping in `configs/action_map.yaml`, so a user can remap gestures without retraining.
-`grip` and `finger_abduction` are **candidates**: confirm them with `scripts/select_gestures.py`
-on real data.
+editable mapping in `configs/action_map.yaml` (`press` = fire once at onset, `hold` = repeat while
+held; `short` / `long` duration-based actions are also supported), so a user can remap gestures
+without retraining. The three gestures are **candidates**: confirm them with
+`scripts/select_gestures.py` on real data. They were chosen because they do not move the wrist
+(the wrist moves the cursor through the IMU).
 
 ## Quick start
 
@@ -47,22 +52,34 @@ python -m src.training.train --config configs/datasets/synthetic.yaml   # end-to
 ```
 
 Run commands from the repository root: the tests and configs use relative paths.
-Expected: all 13 tests pass.
+Expected: all 23 tests pass.
 
 ## Using real data (Mendeley, 4 channels)
 
+The dataset has 40 people. Each file is one continuous 640 s session at 2000 Hz with 5 cycles of
+10 gestures; the loader cuts it into one segment per (person, repetition, gesture) using the
+timings of the authors' own segmentation script (`EMG_gesture_segmentation.m`).
+
 1. Download the dataset from https://data.mendeley.com/datasets/ckwc76xr2z/2 and unzip it into
-   `data/raw/mendeley_ckwc76xr2z/`.
-2. See how it is organised: `python scripts/inspect_mendeley.py data/raw/mendeley_ckwc76xr2z`
-3. Fill in `configs/datasets/mendeley_4ch.yaml` and `configs/actions_mendeley.yaml`:
-   `fs`, `reader`, `file_glob`, `subject_regex`, `gesture_regex`, `gesture_map`
-   (plus `skiprows` / `usecols` / `mat_key` if needed).
-4. Rank the gestures on people not seen in training:
+   `data/raw/` so that you have `data/raw/ckwc76xr2z-2/sEMG-dataset/...`
+   (the configs point to that folder; change `root` if yours is named differently).
+2. Optional quick look at the files: `python scripts/inspect_mendeley.py data/raw/ckwc76xr2z-2`
+3. Rank all 10 gestures on people not seen in training:
    `python -m scripts.select_gestures --config configs/datasets/mendeley_4ch.yaml`
-5. Train and evaluate the weekend model:
+   (add `max_subjects: 5` in the config for a fast first run)
+4. Train and evaluate the weekend model (rest / grip / abduction / adduction):
    `python -m src.training.train_actions --config configs/actions_mendeley.yaml`
    (prints accuracy, recall per gesture, confusion matrix, false-activation rate; saves
    `results/action_model.joblib`)
+5. Accuracy versus reaction time (window length 50-300 ms), for the report:
+   `python -m scripts.window_sweep --config configs/actions_mendeley.yaml`
+6. Make gestures more separable: richer features, per-person rest calibration (imitates the
+   deck's 'relax' step), other models (add `--models lda,rf,hgb` for gradient boosting):
+   `python -m scripts.improve_experiments --config configs/datasets/mendeley_4ch.yaml`
+
+Notes: the loader uses the `filtered` .mat files (fast; .csv works too, set `format: csv`) and
+keeps seconds 1-5 of each 6 s gesture to skip onset and release. The whole session is
+band-passed once (20-450 Hz) because the filtered data still contains a DC offset on one channel.
 
 ## Adding another dataset (EMG-EPN-612, Meta, your own band)
 
@@ -97,7 +114,7 @@ Graduation-project/
     tinyml/            [PICK 1] stub
     stretch/           [STRETCH] stubs
   notebooks/     placeholders for exploration
-  tests/         13 tests
+  tests/         23 tests
 ```
 
 Tags used in the code: `[CORE]` must be built, `[PICK 1]` choose one of personalization or
@@ -114,7 +131,8 @@ TinyML, `[STRETCH]` only if time allows.
 
 ## Known limits
 
-- Left click fires on release (the system cannot know it is not a long press until then).
+- Actions fire at onset, so a wrong detection is an immediate wrong click: the false-activation rate matters as much as accuracy. Switching directly between two gestures can briefly produce a wrong label; debouncing reduces this.
+- Training uses held gestures (seconds 1-5 of each 6 s hold), so quick onsets are not covered; they need your own recordings of short squeezes.
 - The firmware must freeze cursor movement while scroll mode is active.
 - `bandpass` uses zero-phase filtering (offline). A live system needs a causal filter.
 - Where the gesture-to-action mapping lives (band firmware or desktop app) is still an open team decision.
@@ -127,4 +145,3 @@ TinyML, `[STRETCH]` only if time allows.
 - Meta generic neuromotor interface, 16-channel wristband: https://github.com/facebookresearch/generic-neuromotor-interface
 
 Check each dataset's license and citation requirements before publishing results.
-

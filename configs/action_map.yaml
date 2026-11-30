@@ -1,9 +1,12 @@
 # gesture name -> behaviour. This is what the app lets the user edit.
-#   short: action when the gesture is released quickly   (tap)
-#   long:  action when the gesture is held past long_press_ms
+#   press: action fired ONCE, immediately, at the start of the gesture  (instant clicks)
 #   hold:  action repeated while the gesture is held (scroll uses the wrist motion)
+#   short / long: optional duration-based actions (fire on release / after long_press_ms)
+# Gesture names are dataset names; grip/abduction/adduction are CANDIDATES until
+# `python -m scripts.select_gestures` confirms they are separable on real data.
 grip:
-  short: left_click
-  long: right_click
-finger_abduction:      # spreading the fingers = scroll mode; wrist up/down then scrolls
+  press: left_click
+abduction:             # spreading the fingers
+  press: right_click
+adduction:             # closing the fingers together = scroll mode; wrist up/down then scrolls
   hold: scroll
