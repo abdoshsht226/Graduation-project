@@ -6,6 +6,21 @@ windows of 200 ms with a 100 ms hop; richer features (`v2`); per-person calibrat
 rest signal (repetition 0); Random Forest; leave-people-out evaluation (5 folds, every test person is
 unseen in training); tested on repetitions 1-4.
 
+## Figures
+
+Made with `python -m scripts.make_figures` (saved in `docs/figures/`).
+
+| | |
+|---|---|
+| ![](figures/01_raw_emg.png) | 1. The 4-channel signal for each gesture |
+| ![](figures/02_gesture_ranking.png) | 2. All 10 gestures: why grip / abduction / adduction |
+| ![](figures/03_gesture_sets.png) | 3. Gesture sets compared |
+| ![](figures/04_confusion_three_actions.png) | 4. Confusion matrix, three actions |
+| ![](figures/05_debounce_three_actions.png) | 5. Waiting longer (n): fewer false actions, more missed gestures |
+| ![](figures/06_sensitivity_tradeoff.png) | 6. Sensitivity setting trade-off (click only) |
+| ![](figures/07_gesture_calibration.png) | 7. Gesture calibration for a new user |
+| ![](figures/08_live_playback.png) | 8. Live prediction on a played-back session |
+
 ## How to read the numbers
 
 - **Recall** = of the windows that truly were gesture X, the share predicted as X.

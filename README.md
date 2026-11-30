@@ -79,6 +79,12 @@ Notes: the loader uses the `filtered` .mat files (fast; .csv works too, set `for
 keeps seconds 1-5 of each 6 s gesture to skip onset and release. The whole session is
 band-passed once (20-450 Hz) because the filtered data still contains a DC offset on one channel.
 
+## Figures
+
+`python -m scripts.make_figures` draws the report figures into `docs/figures/` (signal examples, gesture
+ranking, gesture sets, confusion matrix, false events vs delay, sensitivity trade-off, gesture calibration,
+live playback). They are listed in `docs/results_mendeley.md`.
+
 ## Live gesture prediction (what the app calls)
 
 The model only predicts WHICH gesture is active; the app maps gestures to actions (the user chooses).
