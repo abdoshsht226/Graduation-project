@@ -64,10 +64,20 @@ class LiveFilter:
         return out
 
 
+def single_threaded(model):
+    """Live prediction is one window at a time: starting threads on every core for each window costs far
+    more than the prediction itself (measured on the 3-action model: up to 75 ms per window with all
+    cores, under 20 ms with one). Predictions are the same either way."""
+    for step in (getattr(model, "steps", None) and [s for _, s in model.steps]) or [model]:
+        if hasattr(step, "n_jobs"):
+            step.n_jobs = 1
+    return model
+
+
 class GesturePredictor:
     def __init__(self, model, classes, cfg, fs=None, debounce_windows=3, rest_weight=1.0,
                  confidence_threshold=0.0):
-        self.model, self.cfg = model, cfg
+        self.model, self.cfg = single_threaded(model), cfg
         self.fs = model_fs(cfg)
         if fs is not None and int(fs) != self.fs:
             raise ValueError(f"The model was trained at {self.fs} Hz but the stream is {fs} Hz. "
@@ -136,7 +146,7 @@ class GesturePredictor:
         missing = sorted(set(self.classes.tolist()) - set(y.tolist()))
         if missing:
             raise ValueError(f"No usable example for gesture ids {missing} (each hold needs at least 1 s).")
-        self.personal = make_random_forest(class_weight="balanced").fit(np.concatenate(Fs), y)
+        self.personal = single_threaded(make_random_forest(class_weight="balanced").fit(np.concatenate(Fs), y))
         self.weight = float(weight)
 
     @property
@@ -168,7 +178,8 @@ class GesturePredictor:
         if c["model_id"] != self.model_id():
             raise ValueError(f"{path} was made with a different model. Calibrate this user again.")
         self.mu, self.sd, self._rest_F = c["mu"], c["sd"], c["rest_F"]
-        self.personal, self.weight = c["personal"], c["weight"]
+        self.personal = single_threaded(c["personal"]) if c["personal"] is not None else None
+        self.weight = c["weight"]
         return {"saved_at": c["saved_at"], "has_gesture_calibration": c["personal"] is not None}
 
     def _proba(self, F):
