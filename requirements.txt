@@ -1,6 +1,6 @@
 numpy
 scipy
-scikit-learn
+scikit-learn==1.8.0   # must match the version the saved models were trained with
 pyyaml
 pandas
 matplotlib
