@@ -11,7 +11,12 @@ from EMG and turns them into actions: **left click, right click and scroll**.
   `docs/results_mendeley.md`.
 - Live gesture prediction (`src/serving/gesture_predictor.py`) works on played-back real recordings.
 - Training a personal model from TAVE band recordings is ready (`configs/own_band.yaml`) but has only been
-  tested on generated recordings: no band data yet, and the band's sampling rate is still a TODO.
+  tested on generated recordings: no band data yet.
+- The band samples at 1000 Hz, so the main model is trained at 1000 Hz (the 2000 Hz dataset is resampled;
+  `resample_to: 1000`). Accuracy is the same as at 2000 Hz (0.741 vs 0.742).
+- The model decides on 300 ms windows (150 ms hop): fewer false clicks than 200 ms, but an action fires about
+  0.6 s after the gesture starts, so gestures must be held about 0.6-0.7 s. Why and how it was compared:
+  `docs/window_length.md`.
 - Loaders for EMG-EPN-612 and the Meta dataset, TinyML, the CNN and the stretch items are stubs with a TODO note.
 - Values marked `TODO` or `verify` in `configs/` were not confirmed against the real files.
 
@@ -83,7 +88,7 @@ band-passed once (20-450 Hz) because the filtered data still contains a DC offse
 
 `python -m scripts.make_figures` draws the report figures into `docs/figures/` (signal examples, gesture
 ranking, gesture sets, confusion matrix, false events vs delay, sensitivity trade-off, gesture calibration,
-live playback). They are listed in `docs/results_mendeley.md`.
+live playback, window length, old vs new window). They are listed in `docs/results_mendeley.md`.
 
 ## Live gesture prediction (what the app calls)
 
@@ -98,7 +103,7 @@ python -m scripts.demo_predict --person 3
 ```
 
 Optional, recommended: `calibrate_gestures(...)` with 2-3 short holds of each gesture (about 30 s). On the
-Mendeley data it raised accuracy for new people from 0.74 to 0.83 and halved false events
+Mendeley data it raised accuracy for new people from 0.76 to 0.84 and cut false events by about 40%
 (`--gesture-calibration` in the demo, numbers in `docs/results_mendeley.md`).
 
 Calibration can be saved per user (`save_calibration` / `load_calibration`, a file of about 0.3 MB), so the
@@ -106,8 +111,8 @@ gesture step is needed only the first time. Each time the band is put on, the ap
 still asks for the quick relaxed-hand step (`calibrate`), because the band sits a little differently every
 time. A saved calibration is refused if the main model has changed (the user then calibrates again).
 
-The stream must match the model: same sampling rate (2000 Hz for the Mendeley model; retrain with
-`resample_to` for another rate), same number and order of channels. See `docs/band_matching.md` for what
+The stream must match the model: same sampling rate (1000 Hz, the band's rate; the predictor refuses any
+other rate), same number and order of channels. See `docs/band_matching.md` for what
 can and cannot be matched between the band's dry sensors and the training data. A model trained on Mendeley will not transfer to the TAVE band; for the band, record
 the user with the band (docs/recording_protocol.md) and train on that.
 
@@ -117,7 +122,7 @@ A model trained on lab data will not transfer to the band, so for the band, reco
 that:
 1. Record with the app following `docs/recording_protocol.md`: one CSV per session,
    `data/own_recordings/subject-<ID>_session-<N>.csv`, columns `t_ms, ch0..ch3, gesture_id`.
-2. Set `fs` (the band's samples per second) in `configs/own_band.yaml`; the loader checks it against `t_ms`.
+2. `fs: 1000` (the band's rate) is set in `configs/own_band.yaml`; the loader checks it against `t_ms`.
 3. `python -m src.training.train_actions --config configs/own_band.yaml`
    With one person it tests on repetitions not used for training (a personal model); with several people
    it tests on people not seen in training. The model is saved to `results/own_band_model.joblib`.

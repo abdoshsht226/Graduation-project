@@ -17,7 +17,7 @@ import numpy as np
 import yaml
 
 from src.evaluation.confusion import confusion_table, most_confused_pairs
-from src.evaluation.events import event_report
+from src.evaluation.events import brief_windows_for, event_report
 from src.evaluation.false_activation import false_activation_rate
 from src.evaluation.metrics import per_class_recall
 from src.models.rest_rejection import apply_rejection
@@ -59,6 +59,7 @@ def run(cfg):
         recw = per_class_recall(yt, ypw)
         print(f"  rest_weight={w:.1f} window recall: " + "  ".join(f"{names[int(k)]} {v:.2f}" for k, v in recw.items()))
         ev = event_report(yt, ypw, gt, rt, cfg["hop_ms"], rest_label=rest,
+                          brief_windows=brief_windows_for(cfg["window_ms"], cfg["hop_ms"]),
                           extra_rep_from=10 if cfg.get("extra_rest") else 10 ** 9)
         for n, r in ev.items():
             brief = {names[g]: round(v, 2) for g, v in r["brief_hit_rate"].items()}

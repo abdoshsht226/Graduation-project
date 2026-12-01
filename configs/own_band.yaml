@@ -3,13 +3,13 @@
 # Then the app uses it with src/serving/gesture_predictor.py (same fs and channels as recorded).
 name: own
 root: data/own_recordings          # put the subject-<ID>_session-<N>.csv files here
-fs: 1000                           # TODO: the band's real samples per second (the loader checks it against t_ms)
+fs: 1000                           # the TAVE band samples at 1000 Hz (the loader checks it against t_ms)
 n_channels: 4
 session_bandpass: {low: 20, high: 450}   # high is lowered automatically below fs/2 if needed
 trim_ms: 300                       # cut from both ends of every prompt: reaction time and early release
 min_segment_ms: 500
-window_ms: 200
-hop_ms: 100
+window_ms: 300                      # same as the main model
+hop_ms: 150
 rest_label: 0
 gesture_map: {rest: 0, grip: 1, abduction: 2, adduction: 3}   # ids written by the app in gesture_id
 classes: {rest: 0, grip: 1, abduction: 2, adduction: 3}

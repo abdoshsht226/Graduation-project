@@ -15,6 +15,7 @@ import os
 import numpy as np
 
 from src.datasets.mendeley import GESTURES, REP_START_S, SLOT_S, _read_session
+from src.preprocessing.filters import resample
 from src.realtime.stream_sim import replay
 from src.serving.gesture_predictor import GesturePredictor
 
@@ -43,7 +44,8 @@ def main():
                         f"{a.person}_{c.get('variant', 'filtered')}.{c.get('format', 'mat')}")
     data, fs = _read_session(path, c.get("format", "mat"), c)
     data = data[:, c.get("channels", list(range(p.n_channels)))]
-    assert fs == p.fs
+    if fs != p.fs:                         # the dataset is 2000 Hz; play it at the model's (the band's) rate
+        data, fs = resample(data, fs, p.fs), p.fs
 
     cal0 = REP_START_S[0] + 1                                  # rest slot of cycle 1, seconds 1-5
     p.calibrate(data[int(cal0 * fs):int((cal0 + 4) * fs)])

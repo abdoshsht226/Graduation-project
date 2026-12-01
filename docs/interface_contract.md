@@ -2,7 +2,7 @@
 
 ## Input to the ML part
 - EMG samples: shape (n_samples, n_channels), n_channels in {4, 6}
-- Sampling rate (Hz): TODO agree with hardware team
+- Sampling rate (Hz): 1000 (the TAVE band; the model is trained at this rate)
 - Units / ADC scaling: TODO
 - Timestamps in ms from the band clock
 - Optional later: IMU (6 axes) with the same clock, needed for click stabilization

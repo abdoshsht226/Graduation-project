@@ -1,7 +1,7 @@
 # Making the TAVE band's signal match the training data
 
 The action model is trained on the Mendeley data: 4 gel electrodes on the forearm, lab equipment,
-2000 samples per second. The TAVE band uses dry sensors. The steps below make the band's signal as
+2000 samples per second. The TAVE band uses dry sensors and samples at 1000 per second. The steps below make the band's signal as
 close as possible to the training data. They reduce the gap; they do not remove it.
 
 ## What the code already handles
@@ -9,13 +9,13 @@ close as possible to the training data. They reduce the gap; they do not remove 
 | Difference | What fixes it | Where |
 |---|---|---|
 | Signal strength (dry sensors are weaker or stronger) | Relaxed-hand calibration: every feature is rescaled with the user's own rest signal | `GesturePredictor.calibrate` |
-| Sampling rate | Retrain at the band's rate: set `resample_to: <band rate>` in `configs/actions_mendeley.yaml`, then run `train_actions`. The predictor refuses a stream whose rate differs from the model's | `src/pipeline.py`, `GesturePredictor(fs=...)` |
+| Sampling rate | Done: the model is trained at the band's 1000 Hz (`resample_to: 1000` in `configs/actions_mendeley.yaml`; the dataset is resampled from 2000 Hz). Accuracy is unchanged (0.741 vs 0.742 at 2000 Hz). The predictor refuses a stream at any other rate | `src/pipeline.py`, `GesturePredictor(fs=...)` |
 | Mains hum (dry sensors pick up more) | `notch_hz: 50` (60 in the Americas) removes it in training and live in the same way | `src/pipeline.py`, `LiveFilter` |
 | Filtering | The live filter has the same frequency response as the training filter | `LiveFilter` |
 | A new user or a new device | Gesture calibration: 2-3 short holds of each gesture (about 30 s), see results below | `GesturePredictor.calibrate_gestures` |
 
-The band's rate must be at least about 1000 samples per second: the training data uses frequencies up to
-450 Hz, and a lower rate cannot carry them (half of the features would then be empty).
+1000 samples per second is enough: the features use frequencies up to 450 Hz, below the 500 Hz limit of a
+1000 Hz signal. A lower rate could not carry them.
 
 ## What the team has to do on the band
 

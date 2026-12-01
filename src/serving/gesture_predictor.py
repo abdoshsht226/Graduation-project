@@ -3,7 +3,7 @@
 The model only says WHICH gesture is active. The app decides what each gesture does (the user's
 own gesture -> action mapping), so nothing here knows about clicks or scrolling.
 
-    p = GesturePredictor.from_file("results/action_model.joblib", fs=2000)
+    p = GesturePredictor.from_file("results/action_model.joblib", fs=1000)
     p.calibrate(rest_signal)          # a few seconds of the user's RELAXED hand, shape (n, channels)
     for chunk in stream:              # any chunk size, shape (n, channels)
         for event in p.push(chunk):
@@ -12,7 +12,8 @@ own gesture -> action mapping), so nothing here knows about clicks or scrolling.
 An event is sent each time the active gesture CHANGES, including back to rest (gesture_id 0).
 So the app can do a click when grip starts, and keep scrolling while adduction is active until the
 next event arrives. A change is accepted only after `debounce_windows` windows in a row agree
-(with the default 200 ms window and 100 ms hop, 3 windows = about 0.4 s after the gesture starts).
+(with the model's 300 ms window and 150 ms hop, 3 windows = about 0.6 s after the gesture starts, so a
+gesture must be held about 0.6 s; debounce_windows=2 reacts at about 0.45 s with more false events).
 
 Optional gesture calibration (recommended for a new device or user, about 30 s): after calibrate(),
     p.calibrate_gestures({1: [grip_hold_1, grip_hold_2], 2: [...], 3: [...]})

@@ -11,11 +11,11 @@ n_channels: 4
 channels: [0, 1, 2, 3]
 session_bandpass: {low: 20, high: 450}
 notch_hz: 50          # mains hum filter, applied the same way live (dry sensors pick up more hum)
-# resample_to: 1000   # set to the TAVE band's samples per second, then retrain (see docs/band_matching.md)
+resample_to: 1000      # the TAVE band samples at 1000 Hz: the model works at that rate (see docs/band_matching.md)
 segment_start_s: 1.0
 segment_end_s: 5.0
-window_ms: 200
-hop_ms: 100
+window_ms: 300         # 300 ms windows: about half the false clicks of 200 ms, actions ~0.2 s later (docs/results_mendeley.md)
+hop_ms: 150
 rest_label: 0
 gesture_map: {rest: 0, grip: 1, abduction: 2, adduction: 3}   # only these are loaded
 classes: {rest: 0, grip: 1, abduction: 2, adduction: 3}       # id -> name used by the action engine

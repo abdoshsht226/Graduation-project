@@ -10,6 +10,11 @@ import numpy as np
 from src.realtime.debounce import Debouncer
 
 
+def brief_windows_for(window_ms, hop_ms, brief_ms=500):
+    """How many windows cover a quick gesture of `brief_ms` of signal (4 for 200/100 ms, 2 for 300/150 ms)."""
+    return max(1, int(round((brief_ms - window_ms) / hop_ms)) + 1)
+
+
 def segment_bounds(y, groups, reps):
     """Consecutive windows of the same (person, repetition, gesture) form one segment."""
     key = np.stack([np.asarray(groups).astype(str), np.asarray(reps).astype(str), np.asarray(y).astype(str)], axis=1)

@@ -13,7 +13,7 @@ import argparse
 import numpy as np
 import yaml
 
-from src.evaluation.events import event_report
+from src.evaluation.events import brief_windows_for, event_report
 from src.evaluation.metrics import per_class_recall
 from src.models.classical import make_random_forest
 from src.training.experiment import load_features, model_factory
@@ -48,6 +48,7 @@ def run(cfg, n_splits=5, weights=WEIGHTS, debounce=3):
         yt, yp = np.concatenate(out[w][0]), np.concatenate(out[w][1])
         rec = per_class_recall(yt, yp)
         ev = event_report(yt, yp, gt, rt, cfg["hop_ms"], debounce_list=(debounce,),
+                          brief_windows=brief_windows_for(cfg["window_ms"], cfg["hop_ms"]),
                           rest_label=cfg.get("rest_label", 0), extra_rep_from=10 ** 9)[debounce]
         results[w] = (float(np.mean(yt == yp)), rec, ev)
         print(f"weight {w:.1f}: accuracy {np.mean(yt == yp):.3f} | recall "
@@ -61,4 +62,6 @@ def run(cfg, n_splits=5, weights=WEIGHTS, debounce=3):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
-    run(yaml.safe_load(open(ap.parse_args().config)))
+    ap.add_argument("--debounce", type=int, default=3, help="windows in a row before a gesture fires")
+    a = ap.parse_args()
+    run(yaml.safe_load(open(a.config)), debounce=a.debounce)
