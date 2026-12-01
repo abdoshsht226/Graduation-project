@@ -19,6 +19,11 @@ Two optional refinements (measured in docs/long_grip_scroll.md):
                       2 reports the end of a grip sooner: short clicks are recognized as short more often.
   confirm_windows   : {gesture_id: windows} for gestures that must last longer before they are reported,
                       e.g. {2: 5} so a closing fist that briefly looks like spread fingers does not right-click.
+  release_block     : {"gesture": 2, "after": 1, "start_s": 0.6, "end_s": 1.0} ignores `gesture` (spread
+                      fingers) around `after` (grip): during the first start_s of a grip it counts as grip (the
+                      closing fist), while the grip lasts and for end_s after it it counts as rest (the opening
+                      hand). Done here, window by window, NOT on the events in the app: an ignored event would
+                      leave the app unaware of a real right click that follows.
 
 Optional gesture calibration (recommended for a new device or user, about 30 s): after calibrate(),
     p.calibrate_gestures({1: [grip_hold_1, grip_hold_2], 2: [...], 3: [...]})
@@ -82,7 +87,7 @@ def single_threaded(model):
 
 class GesturePredictor:
     def __init__(self, model, classes, cfg, fs=None, debounce_windows=3, rest_weight=1.0,
-                 confidence_threshold=0.0, release_windows=None, confirm_windows=None):
+                 confidence_threshold=0.0, release_windows=None, confirm_windows=None, release_block=None):
         self.model, self.cfg = single_threaded(model), cfg
         self.fs = model_fs(cfg)
         if fs is not None and int(fs) != self.fs:
@@ -95,6 +100,7 @@ class GesturePredictor:
         self.n = debounce_windows
         self.n_release = release_windows or debounce_windows
         self.n_confirm = {int(k): int(v) for k, v in (confirm_windows or {}).items()}
+        self.block = dict(release_block) if release_block else None
         bp = cfg.get("session_bandpass") or cfg.get("bandpass")
         self.band = (bp["low"], bp["high"]) if bp else None
         self.notch_hz = cfg.get("notch_hz")
@@ -126,6 +132,7 @@ class GesturePredictor:
         self._stream.buf = np.zeros((0, self.n_channels), dtype=np.float32)
         self._stream.n_seen = 0
         self.state, self._cand, self._count = self.rest, None, 0
+        self._since_ms, self._end_ms = None, None          # when the blocking gesture started / ended
 
     def calibrate(self, rest_signal):
         """`rest_signal`: (n, channels), a few seconds (3-5 s is enough) of the user's relaxed hand.
@@ -221,12 +228,23 @@ class GesturePredictor:
         for t_ms, label, conf in self._stream.push_labels(chunk):
             if t_ms < 500:                # filter start-up: ignore the first 0.5 s of a new stream
                 continue
+            b = self.block
+            if b and label == b["gesture"]:
+                if self.state == b["after"] and t_ms - self._since_ms < 1000 * b.get("start_s", 0.0):
+                    label = b["after"]                       # closing fist misread as spread fingers
+                elif self.state == b["after"] or (self._end_ms is not None and
+                                                  t_ms - self._end_ms < 1000 * b.get("end_s", 0.0)):
+                    label = self.rest                        # opening hand misread as spread fingers
             if label == self._cand:
                 self._count += 1
             else:
                 self._cand, self._count = label, 1
             need = self.n_release if label == self.rest else self.n_confirm.get(int(label), self.n)
             if label != self.state and self._count >= need:
+                if b and self.state == b["after"]:
+                    self._end_ms = t_ms
+                if b and label == b["after"]:
+                    self._since_ms = t_ms
                 self.state = label
                 events.append({"gesture_id": int(label), "gesture": self.names.get(int(label), str(label)),
                                "confidence": round(float(conf), 3), "timestamp_ms": int(t_ms)})

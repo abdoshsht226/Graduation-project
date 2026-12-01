@@ -122,3 +122,33 @@ def test_release_and_confirm_windows_change_when_events_are_reported():
     assert run() == ["grip", "spread", "rest"]
     assert run(release_windows=2) == ["grip", "rest", "spread", "rest"]
     assert run(release_windows=2, confirm_windows={2: 5}) == ["grip", "rest"]
+
+
+def test_release_block_hides_spread_fingers_around_a_grip_but_not_later():
+    import numpy as np
+    from src.serving.gesture_predictor import GesturePredictor
+
+    class Fixed:
+        def __init__(self, labels):
+            self.labels, self.i = labels, 0
+            self.classes_ = np.array([0, 1, 2])
+
+        def predict_proba(self, F):
+            P = np.zeros((len(F), 3))
+            for r in range(len(F)):
+                P[r, self.labels[min(self.i, len(self.labels) - 1)]] = 1
+                self.i += 1
+            return P
+
+    cfg = {"fs": 1000, "n_channels": 2, "window_ms": 100, "hop_ms": 100, "classes": {"rest": 0, "grip": 1, "spread": 2},
+           "features": "v1"}
+    # grip, then the opening hand looks like spread for 0.5 s, rest, and later a REAL spread
+    seq = [0] * 6 + [1] * 8 + [2] * 5 + [0] * 15 + [2] * 6 + [0] * 4
+    def run(**kw):
+        p = GesturePredictor(Fixed(seq), [0, 1, 2], cfg, debounce_windows=3, **kw)
+        return [(e["gesture"], e["timestamp_ms"]) for e in p.push(np.zeros((len(seq) * 100, 2)))]
+    plain = [g for g, _ in run()]
+    assert plain == ["grip", "spread", "rest", "spread", "rest"]          # the release fires a right click
+    blocked = run(release_block={"gesture": 2, "after": 1, "start_s": 0.6, "end_s": 1.0})
+    assert [g for g, _ in blocked] == ["grip", "rest", "spread", "rest"]  # release hidden, the real one kept
+    assert blocked[2][1] > 3000

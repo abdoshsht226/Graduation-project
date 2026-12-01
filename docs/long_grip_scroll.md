@@ -180,14 +180,18 @@ In the live predictor (`src/serving/gesture_predictor.py`):
 
 ```python
 p = GesturePredictor.from_file("long_grip_model.joblib", fs=1000, debounce_windows=3,
-                               confirm_windows={2: 5})          # safe version; 2 = spread fingers
+                               confirm_windows={2: 5},           # 2 = spread fingers
+                               release_block={"gesture": 2, "after": 1, "start_s": 0.6, "end_s": 1.0})
 # option, only if short clicks turn into scrolls too often:  release_windows=2
 ```
 
-In the app, on the events the predictor sends:
-- grip shorter than 1.5 s -> left click when it ends; grip lasting 1.5 s -> scroll until it ends;
-- **release block**: ignore a "spread fingers" event that arrives while grip is active, within 1 s after grip
-  ended, or within 0.6 s after grip started.
+The release block runs **inside the predictor**, window by window, exactly as tested. (An earlier version of
+this page suggested doing it in the app on the events. That does not work: if the app ignores a "spread
+fingers" event, the predictor's state stays "spread fingers", and a real right click right after it would never be
+reported.)
+
+In the app, on the events the predictor sends: grip shorter than 1.5 s -> left click when it ends; grip lasting
+1.5 s -> scroll until it ends; spread fingers -> right click.
 
 **Recommended overall:** the model trained from 1.0 s as before (no opening-hand training), gesture
 calibration, scroll after 1.5 s of grip, and the settings above.
