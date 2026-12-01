@@ -74,6 +74,12 @@ RESULTS = {
         "hold": ([0.89, 0.84, 0.91], [0.90, 0.84, 0.93]),                 # whole hold fired at least once
         "model_mb": (93, 57), "decision_ms": (8.3, 8.4),
     },
+    # train_actions + gesture_calibration_eval: old set (rest/grip/abduction/adduction) vs new set (rest/grip/abduction)
+    # -> (accuracy, false events/min n=3) without and with gesture calibration (weight 0.5); 1000 Hz, 300 ms
+    "gesture_sets_new": {"old": {"main": (0.756, 5.6), "cal": (0.842, 3.3)},
+                         "new": {"main": (0.901, 3.2), "cal": (0.945, 1.6)}},
+    # train_actions --config configs/actions_long_grip.yaml, rows = true (rest, grip, spread); no gesture calibration
+    "confusion_long_grip": [[0.92, 0.03, 0.04], [0.06, 0.87, 0.07], [0.06, 0.03, 0.91]],
 }
 
 
@@ -501,6 +507,200 @@ def fig_old_vs_new():
     save(fig, "11_old_vs_new_window.png")
 
 
+# ---------------------------------------------------------------- 12. scroll = holding the fist
+def fig_long_grip(path="results/long_grip_eval_n3.json"):
+    import json
+    d = RESULTS["gesture_sets_new"]
+    fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(15, 4.6), gridspec_kw={"width_ratios": [1, 1, 1.4]})
+    x = np.arange(2)
+    w = 0.36
+    for k, (key, lab, col) in enumerate((("old", "Before: grip / spread / together", "#c9c8c1"),
+                                         ("new", "Now: grip / spread (scroll = long grip)", GESTURE_COLOR["grip"]))):
+        b = a1.bar(x + (k - 0.5) * (w + 0.02), [d[key]["main"][0], d[key]["cal"][0]], width=w, color=col, label=lab)
+        bar_end_labels(a1, b, fmt="{:.3f}")
+        b = a2.bar(x + (k - 0.5) * (w + 0.02), [d[key]["main"][1], d[key]["cal"][1]], width=w, color=col)
+        bar_end_labels(a2, b, fmt="{:.1f}")
+    for ax in (a1, a2):
+        ax.set_xticks(x, ["main model", "+ 30 s gesture\ncalibration"])
+        ax.grid(axis="x", visible=False)
+    a1.set_ylim(0.5, 1.08)
+    a1.set_ylabel("accuracy (people never seen)")
+    a1.set_title("Accuracy: 0.76 -> 0.90 (0.95 calibrated)")
+    a1.legend(loc="upper left", fontsize=7.5)
+    a2.set_ylabel("false actions per minute, hand relaxed")
+    a2.set_title("False actions: about half")
+    if os.path.exists(path):
+        rows = [r for r in json.load(open(path)) if r["gesture_calibration"] == 0.5]
+        L = [r["long_s"] for r in rows]
+        series = [("long_grip_scrolls", "long grip -> scroll", GESTURE_COLOR["adduction"], "-"),
+                  ("short1.5_one_click", "short grip (~1 s) -> one click", GESTURE_COLOR["grip"], "-"),
+                  ("short1.5_scroll", "short grip -> scroll (wrong)", GESTURE_COLOR["grip"], "--"),
+                  ("long_grip_also_clicks", "long grip -> also a click (wrong)", GESTURE_COLOR["adduction"], "--")]
+        for key, lab, col, ls in series:
+            a3.plot(L, [r[key] for r in rows], marker="o", lw=2, ms=6, color=col, ls=ls, label=lab)
+        a3.axvline(1.5, color=TEXT2, lw=1, ls=":")
+        a3.text(1.48, 1.03, "recommended: 1.5 s", ha="right", va="bottom", fontsize=8, color=TEXT2)
+        a3.set_xticks(L)
+        a3.set_ylim(0, 1.1)
+        a3.set_xlabel("grip held this long becomes scroll (s)")
+        a3.set_ylabel("share of gestures")
+        a3.set_title("Short grip = click, long grip = scroll")
+        a3.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, fontsize=8)
+    note(fig, "Left, middle: train_actions + gesture_calibration_eval (300 ms windows, 1000 Hz, n = 3). Right: scripts/long_grip_eval.py, continuous playback "
+              "of people never seen, with gesture calibration, n = 3.\n'Short grip' = the first 1.5 s after the prompt of a real grip hold, so about 1 s of fist. "
+              "A shorter squeeze (about 0.5 s) is often too short to register.")
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    save(fig, "12_long_grip_scroll.png")
+
+
+# ---------------------------------------------------------------- 13. fixing the start and end of a grip
+def fig_grip_fixes():
+    import json
+    paths = {st: f"results/long_grip_eval_s{st}.json" for st in ("1.0", "0.75", "0.5")}
+    if not all(os.path.exists(p) for p in paths.values()):
+        print("results/long_grip_eval_s*.json not found (run scripts.long_grip_eval): skipped figure 13")
+        return
+    pick = lambda rows, rule: next(r for r in rows if r["gesture_calibration"] == 0.5 and r["rule"] == rule
+                                   and r["long_s"] == 1.5)
+    base = json.load(open(paths["1.0"]))
+    rules = [("plain", "none (before)"), ("steady", "steady grip"), ("block", "release block"),
+             ("steady+block", "steady + block")]
+    metrics = [("long_grip_right_click", "right click when\nthe fist opens", "lower"),
+               ("long_grip_also_clicks", "long grip also\nleft-clicks", "lower"),
+               ("short1.5_scroll", "~1 s squeeze\nscrolls", "lower"),
+               ("short1.5_click", "~1 s squeeze\nclicks once", "higher"),
+               ("long_grip_scrolls", "long grip\nscrolls", "higher")]
+    cols = ["#c9c8c1", "#8f8e87", GESTURE_COLOR["grip"], "#52514e"]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 4.8), gridspec_kw={"width_ratios": [2.2, 1]})
+    x = np.arange(len(metrics))
+    w = 0.2
+    for k, ((rule, lab), c) in enumerate(zip(rules, cols)):
+        r = pick(base, rule)
+        b = a1.bar(x + (k - 1.5) * (w + 0.01), [r[m] for m, _, _ in metrics], width=w, color=c, label=lab)
+        bar_end_labels(a1, b)
+    a1.set_xticks(x, [f"{t}\n({h} is better)" for _, t, h in metrics], fontsize=8)
+    a1.set_ylim(0, 1.12)
+    a1.set_ylabel("share of gestures")
+    a1.set_title("The release block removes most right clicks when the fist opens")
+    a1.legend(loc="upper center", ncol=4, fontsize=8)
+    a1.grid(axis="x", visible=False)
+    starts = ("1.0", "0.75", "0.5")
+    rows = [pick(json.load(open(paths[st])), "steady+block") for st in starts]
+    xs = np.arange(len(starts))
+    for k, (m, lab, c) in enumerate((("short1.5_click", "~1 s squeeze clicks once", GESTURE_COLOR["grip"]),
+                                     ("short1.5_scroll", "~1 s squeeze scrolls (wrong)", "#c9c8c1"))):
+        b = a2.bar(xs + (k - 0.5) * 0.37, [r[m] for r in rows], width=0.35, color=c, label=lab)
+        bar_end_labels(a2, b)
+    a2.set_xticks(xs, [f"from {st} s" + (" (now)" if st == "1.0" else "") for st in starts])
+    a2.set_ylim(0, 1.0)
+    a2.set_xlabel("training starts this long after the prompt")
+    a2.set_title("Training on the closing fist does not help")
+    a2.legend(loc="upper right", fontsize=8)
+    a2.grid(axis="x", visible=False)
+    note(fig, "scripts/long_grip_eval.py: continuous playback of people never seen, with gesture calibration, n = 3, scroll after 1.5 s of grip. "
+              "Steady grip = grip kept while its probability >= 0.3. Release block = 'spread fingers' ignored\nwhile a grip is active, "
+              "for 1 s after it ends, and in its first 0.6 s (the opening hand looks like spread fingers). Right panel: steady + block for each training start.")
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    save(fig, "13_grip_fixes.png")
+
+
+# ---------------------------------------------------------------- 14. the safe version, all measures
+def fig_safe_version(path="results/long_grip_eval_fix2.json"):
+    import json
+    if not os.path.exists(path):
+        print(f"{path} not found (run scripts.long_grip_eval): skipped figure 14")
+        return
+    rows = json.load(open(path))
+    pick = lambda rule: next(r for r in rows if r["gesture_calibration"] == 0.5 and r["rule"] == rule and r["long_s"] == 1.5)
+    before, safe, fast = pick("plain"), pick("block+spread5"), pick("block+release2+spread5")
+    fig = plt.figure(figsize=(16, 12.5))
+    gs = fig.add_gridspec(2, 3, width_ratios=[0.8, 1.3, 1.2], height_ratios=[1, 1.35], hspace=0.35, wspace=0.6)
+
+    # (a) confusion matrix of the two-gesture model
+    a1 = fig.add_subplot(gs[0, 0])
+    cm = np.array(RESULTS["confusion_long_grip"])
+    names = ["Rest", "Grip", "Spread"]
+    a1.imshow(cm, cmap="Blues", vmin=0, vmax=1)
+    for i in range(3):
+        for j in range(3):
+            a1.text(j, i, f"{cm[i, j]:.2f}", ha="center", va="center", fontsize=10,
+                    color=SURFACE if cm[i, j] > 0.5 else TEXT)
+    a1.set_xticks(range(3), names)
+    a1.set_yticks(range(3), names)
+    a1.set_xlabel("model says")
+    a1.set_ylabel("person did")
+    a1.grid(False)
+    a1.set_title("Model: who is mistaken for whom")
+
+    # (b) recall, precision, F1 per gesture (classes are balanced, so precision follows from the matrix)
+    a2 = fig.add_subplot(gs[0, 1])
+    rec = np.diag(cm)
+    prec = np.diag(cm) / cm.sum(axis=0)
+    f1 = 2 * prec * rec / (prec + rec)
+    x = np.arange(3) * 1.3
+    w = 0.34
+    for k, (vals, lab, alpha) in enumerate(((rec, "recall", 1.0), (prec, "precision", 0.6), (f1, "F1", 0.3))):
+        b = a2.bar(x + (k - 1) * (w + 0.01), vals, width=w, color=[GESTURE_COLOR[g] for g in ("rest", "grip", "abduction")],
+                   alpha=alpha, label=lab)
+        bar_end_labels(a2, b)
+    a2.set_xticks(x, names)
+    a2.set_ylim(0, 1.15)
+    a2.set_title("Recall, precision, F1 (no calibration)")
+    a2.legend([plt.Rectangle((0, 0), 1, 1, color=TEXT2, alpha=al) for al in (1.0, 0.6, 0.3)],
+              ["recall", "precision", "F1"], loc="upper center", ncol=3, fontsize=8)
+    a2.grid(axis="x", visible=False)
+
+    # (c) what the user experiences: before the fixes vs the safe version (vs the faster-release option)
+    a3 = fig.add_subplot(gs[1, :])
+    items = [("false_actions_per_min", "false actions / min, relaxed hand", "lower", True),
+             ("long_grip_scrolls", "long fist -> scroll", "higher", False),
+             ("long_grip_also_clicks", "long fist -> accidental left click", "lower", False),
+             ("long_grip_right_click", "long fist playback -> accidental right click*", "lower", False),
+             ("short1.5_click", "~1 s squeeze -> one left click", "higher", False),
+             ("short1.5_scroll", "~1 s squeeze -> scroll by mistake", "lower", False),
+             ("short1.5_nothing", "~1 s squeeze -> nothing", "lower", False),
+             ("spread_right_click", "spread fingers -> right click", "higher", False),
+             ("spread_grip_action", "spread fingers -> accidental grip action", "lower", False)]
+    y = np.arange(len(items))[::-1]
+    h = 0.27
+    for k, (r, lab, col) in enumerate(((before, "before the fixes", "#c9c8c1"), (safe, "SAFE VERSION", GESTURE_COLOR["grip"]),
+                                       (fast, "option: + faster release", "#52514e"))):
+        vals = [r[key] / (10 if per_min else 1) for key, _, _, per_min in items]
+        bars = a3.barh(y + (1 - k) * (h + 0.01), vals, height=h, color=col, label=lab)
+        for bar, (key, _, _, per_min) in zip(bars, items):
+            v = r[key]
+            a3.annotate(f"{v:.1f}/min" if per_min else f"{v:.0%}", (bar.get_width(), bar.get_y() + bar.get_height() / 2),
+                        xytext=(3, 0), textcoords="offset points", va="center", fontsize=7.5, color=TEXT2)
+    a3.set_yticks(y, [f"{lab}  ({better} is better)" for _, lab, better, _ in items], fontsize=8.5)
+    a3.set_xlim(0, 1.1)
+    a3.set_xlabel("share of gestures (false actions: per minute / 10)")
+    a3.set_title("What the user experiences (with gesture calibration)")
+    a3.legend(loc="lower right", fontsize=9)
+    a3.grid(axis="y", visible=False)
+
+    # (d) timing
+    a4 = fig.add_subplot(gs[0, 2])
+    labs = ["left click (fist opens)", "right click", "scroll starts"]
+    keys = ["short_click_after_prompt_s", "right_click_after_prompt_s", "scroll_starts_after_prompt_s"]
+    yy = np.arange(3)[::-1]
+    for k, (r, col) in enumerate(((before, "#c9c8c1"), (safe, GESTURE_COLOR["grip"]), (fast, "#52514e"))):
+        b = a4.barh(yy + (1 - k) * 0.27, [r[key] for key in keys], height=0.26, color=col)
+        bar_end_labels(a4, b, fmt="{:.2f} s", horizontal=True)
+    a4.set_yticks(yy, labs, fontsize=9)
+    a4.set_xlabel("seconds after the person was asked\n(includes their reaction time)")
+    a4.set_xlim(0, 3.2)
+    a4.set_title("When actions arrive")
+    a4.grid(axis="y", visible=False)
+
+    fig.suptitle("The safe version: two gestures, scroll = 1.5 s fist, release block, spread fingers confirmed over 5 windows",
+                 x=0.01, ha="left", fontweight="bold")
+    note(fig, "Model: train_actions, people never seen, 300 ms windows, 1000 Hz. Experience and timing: scripts/long_grip_eval.py, continuous playback of people never "
+              "seen, gesture calibration, scroll after 1.5 s.\n* About half of these happen before the grip starts (the hand relaxing from the dataset's "
+              "previous gesture), so the real share is lower.")
+    fig.subplots_adjust(left=0.22, right=0.98, top=0.93, bottom=0.08)
+    save(fig, "14_safe_version.png")
+
+
 def main():
     fig_ranking()
     fig_sets()
@@ -511,6 +711,9 @@ def main():
     fig_windows()
     fig_window_timing()
     fig_old_vs_new()
+    fig_long_grip()
+    fig_grip_fixes()
+    fig_safe_version()
     if os.path.exists("data/raw/ckwc76xr2z-2"):
         fig_raw_emg()
         if os.path.exists("results/action_model.joblib"):

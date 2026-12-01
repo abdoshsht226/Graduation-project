@@ -14,6 +14,11 @@ So the app can do a click when grip starts, and keep scrolling while adduction i
 next event arrives. A change is accepted only after `debounce_windows` windows in a row agree
 (with the model's 300 ms window and 150 ms hop, 3 windows = about 0.6 s after the gesture starts, so a
 gesture must be held about 0.6 s; debounce_windows=2 reacts at about 0.45 s with more false events).
+Two optional refinements (measured in docs/long_grip_scroll.md):
+  release_windows   : windows in a row needed to report a RETURN to rest (default: debounce_windows).
+                      2 reports the end of a grip sooner: short clicks are recognized as short more often.
+  confirm_windows   : {gesture_id: windows} for gestures that must last longer before they are reported,
+                      e.g. {2: 5} so a closing fist that briefly looks like spread fingers does not right-click.
 
 Optional gesture calibration (recommended for a new device or user, about 30 s): after calibrate(),
     p.calibrate_gestures({1: [grip_hold_1, grip_hold_2], 2: [...], 3: [...]})
@@ -77,7 +82,7 @@ def single_threaded(model):
 
 class GesturePredictor:
     def __init__(self, model, classes, cfg, fs=None, debounce_windows=3, rest_weight=1.0,
-                 confidence_threshold=0.0):
+                 confidence_threshold=0.0, release_windows=None, confirm_windows=None):
         self.model, self.cfg = single_threaded(model), cfg
         self.fs = model_fs(cfg)
         if fs is not None and int(fs) != self.fs:
@@ -88,6 +93,8 @@ class GesturePredictor:
         self.names = {int(v): k for k, v in cfg["classes"].items()}
         self.win_ms, self.hop_ms = cfg["window_ms"], cfg["hop_ms"]
         self.n = debounce_windows
+        self.n_release = release_windows or debounce_windows
+        self.n_confirm = {int(k): int(v) for k, v in (confirm_windows or {}).items()}
         bp = cfg.get("session_bandpass") or cfg.get("bandpass")
         self.band = (bp["low"], bp["high"]) if bp else None
         self.notch_hz = cfg.get("notch_hz")
@@ -218,7 +225,8 @@ class GesturePredictor:
                 self._count += 1
             else:
                 self._cand, self._count = label, 1
-            if label != self.state and self._count >= self.n:
+            need = self.n_release if label == self.rest else self.n_confirm.get(int(label), self.n)
+            if label != self.state and self._count >= need:
                 self.state = label
                 events.append({"gesture_id": int(label), "gesture": self.names.get(int(label), str(label)),
                                "confidence": round(float(conf), 3), "timestamp_ms": int(t_ms)})

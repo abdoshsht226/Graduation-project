@@ -17,6 +17,8 @@ from EMG and turns them into actions: **left click, right click and scroll**.
 - The model decides on 300 ms windows (150 ms hop): fewer false clicks than 200 ms, but an action fires about
   0.6 s after the gesture starts, so gestures must be held about 0.6-0.7 s. Why and how it was compared:
   `docs/window_length.md`.
+- Better gesture set (branch `accuracy-improvements`): drop fingers-together, scroll = holding the fist.
+  Accuracy 0.90 (0.95 with gesture calibration) instead of 0.76: `docs/long_grip_scroll.md`.
 - Loaders for EMG-EPN-612 and the Meta dataset, TinyML, the CNN and the stretch items are stubs with a TODO note.
 - Values marked `TODO` or `verify` in `configs/` were not confirmed against the real files.
 

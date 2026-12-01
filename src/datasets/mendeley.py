@@ -94,6 +94,20 @@ class MendeleyDataset(EMGDataset):
                         if b <= len(data):
                             recs.append(Recording(data[a:b].astype(np.float32), gmap["rest"], sid, fs,
                                                   {"rep": rep + 10, "gesture": "rest", "extra": True, "file": path}))
+            if c.get("release_rest") and "rest" in gmap:
+                # the hand OPENING after a 6 s hold, labelled rest: teaches the model that letting go of a
+                # gesture is not another gesture (e.g. an opening fist is not 'spread fingers')
+                r0s, r1s = (float(v) for v in c["release_rest"])
+                for rep, rep0 in enumerate(REP_START_S):
+                    for g, name in enumerate(GESTURES):
+                        if name == "rest" or name not in gmap or name in ("abduction", "supination"):
+                            continue                         # abduction and supination are held 10 s
+                        a = int(round((rep0 + g * SLOT_S + r0s) * fs))
+                        b = int(round((rep0 + g * SLOT_S + r1s) * fs))
+                        if b <= len(data):
+                            recs.append(Recording(data[a:b].astype(np.float32), gmap["rest"], sid, fs,
+                                                  {"rep": rep + 10, "gesture": "rest", "extra": True,
+                                                   "release_of": name, "file": path}))
         if not recs:
             raise RuntimeError("No segments produced; check gesture_map and the session length.")
         return recs

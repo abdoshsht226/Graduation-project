@@ -25,6 +25,9 @@ Made with `python -m scripts.make_figures` (saved in `docs/figures/`).
 | ![](figures/09_window_length.png) | 9. Window length: accuracy, false actions and speed |
 | ![](figures/10_window_timing.png) | 10. How the window sets the reaction time (200 vs 300 ms) |
 | ![](figures/11_old_vs_new_window.png) | 11. Old vs new: 200 ms vs 300 ms windows |
+| ![](figures/12_long_grip_scroll.png) | 12. Scroll = holding the fist: two gestures, accuracy 0.90 (docs/long_grip_scroll.md) |
+| ![](figures/13_grip_fixes.png) | 13. Fixing the start and end of a grip: the release block |
+| ![](figures/14_safe_version.png) | 14. The safe version: confusion, recall / precision / F1, user experience, timing |
 
 ## How to read the numbers
 

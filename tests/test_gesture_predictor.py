@@ -94,3 +94,31 @@ def test_saved_calibration_is_reused_and_tied_to_its_model():
         assert [e["gesture"] for e in events] == ["abduction", "rest"], events
         with pytest.raises(ValueError, match="different model"):
             GesturePredictor.from_file(out2).load_calibration(cal)
+
+
+def test_release_and_confirm_windows_change_when_events_are_reported():
+    import numpy as np
+    from src.serving.gesture_predictor import GesturePredictor
+
+    class Fixed:                                   # a 'model' that returns a scripted label per window
+        def __init__(self, labels):
+            self.labels, self.i = labels, 0
+            self.classes_ = np.array([0, 1, 2])
+
+        def predict_proba(self, F):
+            P = np.zeros((len(F), 3))
+            for r in range(len(F)):
+                P[r, self.labels[min(self.i, len(self.labels) - 1)]] = 1
+                self.i += 1
+            return P
+
+    cfg = {"fs": 1000, "n_channels": 2, "window_ms": 100, "hop_ms": 100, "classes": {"rest": 0, "grip": 1, "spread": 2},
+           "features": "v1"}
+    seq = [0] * 6 + [1] * 4 + [0] * 2 + [2] * 4 + [0] * 6       # grip, short return to rest, brief spread
+    def run(**kw):
+        p = GesturePredictor(Fixed(seq), [0, 1, 2], cfg, debounce_windows=3, **kw)
+        ev = p.push(np.zeros((len(seq) * 100, 2)))
+        return [e["gesture"] for e in ev]
+    assert run() == ["grip", "spread", "rest"]
+    assert run(release_windows=2) == ["grip", "rest", "spread", "rest"]
+    assert run(release_windows=2, confirm_windows={2: 5}) == ["grip", "rest"]
