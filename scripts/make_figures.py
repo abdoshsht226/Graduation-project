@@ -210,7 +210,7 @@ def fig_confusion():
     cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     cb.outline.set_visible(False)
     cb.set_label("Share of the true gesture's windows")
-    note(fig, "Each row sums to 1. 32% of abduction windows are read as adduction. People not seen in training.")
+    note(fig, "Each row sums to 1. 31% of abduction windows are read as adduction. People not seen in training.")
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     save(fig, "04_confusion_three_actions.png")
 
