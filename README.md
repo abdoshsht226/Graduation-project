@@ -43,6 +43,11 @@ without retraining. The three gestures are **candidates**: confirm them with
 `scripts/select_gestures.py` on real data. They were chosen because they do not move the wrist
 (the wrist moves the cursor through the IMU).
 
+**Since model-v3** (this branch) the model uses only two gestures plus rest: `grip` (id 1) and `abduction`
+(id 2, spread fingers). A short grip is a left click, a grip held 1.5 s is scroll, spread fingers are a right
+click; fingers together (`adduction`) is no longer used. Every gesture's name, id, dataset index and config is
+explained in `docs/gestures.md`.
+
 ## Quick start
 
 ```bash
